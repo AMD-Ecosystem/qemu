@@ -1,0 +1,37 @@
+name: Sync from upstream
+on:
+  schedule:
+    # Actions cron is UTC. 08:03 UTC is ~midnight PST (01:03 PDT in summer).
+    - cron: '3 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: amd-main
+          fetch-depth: 0
+          # Set a SYNC_TOKEN secret (PAT with "workflow" scope) if upstream
+          # ever changes files under .github/workflows/; GITHUB_TOKEN can't push those.
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Fast-forward master from upstream
+        run: |
+          git remote add upstream https://github.com/qemu/qemu.git
+          git fetch upstream master
+          # Non-force push: rejected unless it is a fast-forward of origin/master.
+          git push origin upstream/master:refs/heads/master
+
+      - name: Merge master into amd-main
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin master
+          git merge --no-edit origin/master
+          git push origin amd-main

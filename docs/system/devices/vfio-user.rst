@@ -48,6 +48,21 @@ using ``DMA_READ`` and ``DMA_WRITE``. What the device did not make mappable is
 reached with messages, as above. A QEMU device has no region information and is
 announced without a file descriptor, with the access the memory core gives it.
 
+A host device assigned with ``vfio-pci`` has region information as well, but
+the only file its BARs can be mapped from is the VFIO device file descriptor
+itself. By default the server is not given it, and reaches such a device's BARs
+with messages. Setting ``x-peer-mmio-device-fd=on`` as well as ``x-peer-mmio=on``
+makes QEMU announce the mappable areas of ``vfio-pci`` devices with that
+descriptor, so the server can map them, for example to copy data straight into
+the memory of an assigned GPU. The descriptor is not limited to mapping BARs:
+a process that holds it can reset the device, write its configuration space and
+take its interrupts. Only set the property for a server that is trusted with the
+assigned devices of the guest.
+
+.. code-block:: console
+
+  --device '{"driver": "vfio-user-pci","socket": {"path": "/tmp/vfio-user.sock", "type": "unix"}, "x-peer-mmio": true, "x-peer-mmio-device-fd": true}'
+
 The property is off by default, and applies to the one device it is set on, so
 it acts like a per-device access policy. The device's own BARs, the config
 space (ECAM) and platform MMIO are never announced. Nothing about a device's

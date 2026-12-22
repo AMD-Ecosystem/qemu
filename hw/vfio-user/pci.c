@@ -29,6 +29,7 @@ struct VFIOUserPCIDevice {
     uint32_t wait_time; /* timeout for message replies */
     bool no_post;       /* all region writes are sync */
     bool peer_mmio;     /* announce other devices' BARs to the server */
+    bool peer_device_fd; /* and let it map a kernel VFIO device's */
 };
 
 /*
@@ -274,6 +275,12 @@ static void vfio_user_pci_realize(PCIDevice *pdev, Error **errp)
         return;
     }
 
+    if (udev->peer_device_fd && !udev->peer_mmio) {
+        error_setg(errp, "vfio-user: x-peer-mmio-device-fd requires "
+                   "x-peer-mmio");
+        return;
+    }
+
     sock_name = udev->socket->u.q_unix.path;
 
     vbasedev->name = g_strdup_printf("vfio-user:%s", sock_name);
@@ -306,6 +313,9 @@ static void vfio_user_pci_realize(PCIDevice *pdev, Error **errp)
     /* Read when the container is created, by vfio_user_container_connect(). */
     if (udev->peer_mmio) {
         proxy->flags |= VFIO_PROXY_PEER_MMIO;
+    }
+    if (udev->peer_device_fd) {
+        proxy->flags |= VFIO_PROXY_PEER_DEVICE_FD;
     }
 
     /* user specified or 5 sec default */
@@ -448,6 +458,8 @@ static const Property vfio_user_pci_properties[] = {
     DEFINE_PROP_UINT32("x-msg-timeout", VFIOUserPCIDevice, wait_time, 5000),
     DEFINE_PROP_BOOL("x-no-posted-writes", VFIOUserPCIDevice, no_post, false),
     DEFINE_PROP_BOOL("x-peer-mmio", VFIOUserPCIDevice, peer_mmio, false),
+    DEFINE_PROP_BOOL("x-peer-mmio-device-fd", VFIOUserPCIDevice,
+                     peer_device_fd, false),
 };
 
 static void vfio_user_pci_set_socket(Object *obj, Visitor *v, const char *name,

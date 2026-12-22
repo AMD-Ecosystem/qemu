@@ -51,8 +51,9 @@ void vfio_user_peer_mmio_unregister(VFIOUserContainer *container);
 
 /*
  * The file to map [offset, offset + size) of @mr from, and in @fd_offset where
- * in it, or -1, if @mr is an area a vfio-user device made mappable.  Narrows
- * @prot to the access that device's region allows.
+ * in it, or -1, if @mr is an area a VFIO device made mappable: a vfio-user
+ * device's region file, or, with x-peer-mmio-device-fd, a kernel VFIO device's
+ * own fd.  Narrows @prot to the access that device's region allows.
  */
 int vfio_user_peer_region_file(VFIOUserContainer *container, MemoryRegion *mr,
                                uint64_t offset, uint64_t size, uint32_t *prot,

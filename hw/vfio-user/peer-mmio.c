@@ -17,6 +17,11 @@
  * vfio_user_peer_region_file()).  A QEMU device has no region info and is
  * announced as above.
  *
+ * A kernel VFIO device (vfio-pci) has region info too, but the only file its
+ * mappable areas can be mapped from is the device fd itself, and whoever holds
+ * that fd controls the device.  So those areas are announced without a file,
+ * unless x-peer-mmio-device-fd says the server may be given the device fd.
+ *
  * This plays the part of the IOMMU mapping that a host would have to set up
  * before one device may reach another's BAR: the policy is per initiator, and
  * the owner of the container decides.  Only BARs of other PCI devices are
@@ -191,14 +196,14 @@ static uint32_t peer_mmio_prot(PCIDevice *pdev, int bar, uint32_t prot)
 }
 
 /*
- * For @mr, an area that a VFIO device (a vfio-user server) made mappable and
- * QEMU mapped from its file, and [offset, offset + size) of it: the file to map
- * the range from, and, in @fd_offset, where in it, or -1 if there is none.  The
- * RAM block of such a region has no file of its own, so the VFIO listener
- * would announce the area without one.  @prot is narrowed to the access the
- * device's region allows.  Without x-peer-mmio, and for the container's own
- * device, this says nothing, so that what the VFIO listener announces does not
- * change.
+ * For @mr, an area that a VFIO device made mappable and QEMU mapped from its
+ * file, and [offset, offset + size) of it: the file to map the range from,
+ * and, in @fd_offset, where in it, or -1 if there is none the server may have.
+ * The RAM block of such a region has no file a server could map, so the VFIO
+ * listener would announce the area without one.  @prot is narrowed to the
+ * access the device's region allows.  Without x-peer-mmio, and for the
+ * container's own device, this says nothing, so that what the VFIO listener
+ * announces does not change.
  */
 int vfio_user_peer_region_file(VFIOUserContainer *container, MemoryRegion *mr,
                                uint64_t offset, uint64_t size, uint32_t *prot,
@@ -228,12 +233,14 @@ int vfio_user_peer_region_file(VFIOUserContainer *container, MemoryRegion *mr,
             *prot &= peer_mmio_region_prot(region);
 
             /*
-             * Only for a device whose regions have files of their own, as a
-             * vfio-user server's do: for a kernel VFIO device the file would
-             * be the device fd itself, which must not be handed to another
-             * process.
+             * A vfio-user server's regions have files of their own.  For a
+             * kernel VFIO device the file is the device fd itself, which is
+             * handed to another process only when the user asked for that:
+             * the server can then do anything to the device, not just reach
+             * its BARs.
              */
-            if (!vdev->vbasedev.use_region_fds) {
+            if (!vdev->vbasedev.use_region_fds &&
+                !(container->proxy->flags & VFIO_PROXY_PEER_DEVICE_FD)) {
                 return -1;
             }
 

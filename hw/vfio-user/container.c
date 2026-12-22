@@ -204,8 +204,13 @@ static int vfio_user_dma_map(const VFIOContainer *bcontainer, hwaddr iova,
         /*
          * A BAR area a VFIO device made mappable, which QEMU mapped itself.
          * With x-peer-mmio, announce it as the device described it: its
-         * access, and, if the RAM block has no file of its own, the file the
-         * area was mapped from.
+         * access, and the file the area was mapped from.
+         *
+         * Never the file of its RAM block.  The only one such a block has is
+         * the dma-buf a kernel VFIO region is given for other kernel drivers
+         * to import (vfio_region_create_dma_buf()), which a server can
+         * neither map nor read: sent that, it refuses the whole area, and
+         * cannot reach it with DMA_READ and DMA_WRITE either.
          */
         uint64_t pgmask = (1ULL << ctz64(bcontainer->pgsizes)) - 1;
         uint64_t in_mr = (uintptr_t)vaddr -
@@ -217,9 +222,10 @@ static int vfio_user_dma_map(const VFIOContainer *bcontainer, hwaddr iova,
         if (!prot) {
             return 0;
         }
+        fd = -1;
+        offset = 0;
         /* The server maps what it is given, so keep it page aligned. */
-        if (fd == -1 && peer_fd != -1 &&
-            !((iova | size | fd_offset) & pgmask)) {
+        if (peer_fd != -1 && !((iova | size | fd_offset) & pgmask)) {
             fd = peer_fd;
             offset = fd_offset;
         }
